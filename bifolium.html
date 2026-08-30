@@ -1,0 +1,1891 @@
+<!doctype html>
+<!--
+  bifolium · side-by-side PDF diff
+  Copyright (c) 2026 unkusr0x00. All rights reserved.
+  Licensed under the PolyForm Noncommercial License 1.0.0:
+  https://polyformproject.org/licenses/noncommercial/1.0.0
+  Required Notice: Copyright (c) 2026 unkusr0x00 (https://github.com/unkusr0x00)
+
+  Third-party libraries loaded at runtime from cdnjs (not distributed with this file):
+  pdf.js (Apache-2.0), jsdiff (BSD-3-Clause).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bifolium · side-by-side PDF diff</title>
+<style>
+:root{
+  --bg:#14171c; --well:#181c22; --surface:#1c2127; --raise:#232933;
+  --border:#2a303a; --border-strong:#39414e;
+  --text:#e8ebf0; --muted:#8b93a1; --faint:#5c6470;
+  --del:#f26d78; --del-fill:rgba(242,109,120,.30); --del-line:rgba(242,109,120,.75);
+  --add:#55c98a; --add-fill:rgba(85,201,138,.28); --add-line:rgba(85,201,138,.75);
+  --mov:#8b94ff; --mov-fill:rgba(139,148,255,.28); --mov-line:rgba(139,148,255,.75);
+  --pix:#f0a35e; --pix-fill:rgba(240,163,94,.30); --pix-line:rgba(240,163,94,.8);
+  --focus:#9db4d0;
+  --mono:ui-monospace,'SF Mono',SFMono-Regular,Menlo,Consolas,monospace;
+  --ui:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--ui);font-size:13px;
+  display:flex;flex-direction:column;overflow:hidden}
+button{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--border);
+  border-radius:6px;padding:5px 10px;cursor:pointer;line-height:1.2}
+button:hover:not(:disabled){background:var(--raise);border-color:var(--border-strong)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible,.zone:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+button.on{background:var(--raise);border-color:var(--focus);box-shadow:inset 0 0 0 1px var(--focus)}
+
+/* ---------- top bar ---------- */
+#topbar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--surface);
+  border-bottom:1px solid var(--border);flex:0 0 auto;flex-wrap:wrap}
+#wordmark{font-family:var(--mono);font-size:12px;letter-spacing:.28em;color:var(--muted);
+  user-select:none;margin-right:4px}
+#wordmark b{color:var(--text);font-weight:600}
+.chip{display:flex;align-items:center;gap:6px;max-width:220px;font-family:var(--mono);font-size:11.5px}
+.chip .tag{flex:0 0 auto;width:16px;height:16px;border-radius:4px;display:grid;place-items:center;
+  font-size:10px;font-weight:700;color:#0f1216}
+.chip[data-side="a"] .tag{background:var(--del)}
+.chip[data-side="b"] .tag{background:var(--add)}
+.chip span.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sep{width:1px;height:20px;background:var(--border);margin:0 2px}
+#spacer{flex:1}
+#chgpos{font-family:var(--mono);font-size:11.5px;color:var(--muted);min-width:64px;text-align:center}
+#zoomlvl{font-family:var(--mono);font-size:11.5px;color:var(--muted);min-width:44px;text-align:center}
+.navbtn{padding:5px 8px}
+
+/* ---------- drop stage ---------- */
+#dropstage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:28px;padding:32px;overflow:auto}
+#dropstage h1{font-family:var(--mono);font-weight:600;font-size:20px;letter-spacing:.02em;margin:0}
+#dropstage p.sub{color:var(--muted);margin:6px 0 0;max-width:52ch;text-align:center;line-height:1.5}
+#zones{display:flex;align-items:stretch;gap:0;width:min(860px,100%)}
+.zone{flex:1;border:1.5px dashed var(--border-strong);border-radius:12px;padding:44px 24px;
+  display:flex;flex-direction:column;align-items:center;gap:12px;background:var(--well);
+  cursor:pointer;transition:border-color .12s,background .12s;text-align:center}
+.zone:hover,.zone.drag{background:var(--surface)}
+.zone[data-side="a"]:hover,.zone[data-side="a"].drag{border-color:var(--del)}
+.zone[data-side="b"]:hover,.zone[data-side="b"].drag{border-color:var(--add)}
+.zone .big{font-size:15px;font-weight:600}
+.zone .hint{color:var(--muted);font-size:12px}
+.zone .file{font-family:var(--mono);font-size:11.5px;color:var(--text);word-break:break-all;max-width:100%}
+.zone .err{color:var(--del);font-size:12px;max-width:100%}
+.zone .prog{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+#zonespine{flex:0 0 14px;margin:24px 6px;border-radius:7px;background:
+  repeating-linear-gradient(to bottom,var(--border) 0 2px,transparent 2px 14px)}
+#dropstage .foot{color:var(--faint);font-size:11.5px;font-family:var(--mono)}
+
+/* ---------- workbench ---------- */
+#workbench{flex:1;display:flex;min-height:0}
+.pane{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--well)}
+.pane-head{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:5px 12px;
+  border-bottom:1px solid var(--border);background:var(--surface);
+  font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.pane-head .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.pane-head .pg{margin-left:auto;flex:0 0 auto}
+.scroller{flex:1;overflow:auto;position:relative;scrollbar-gutter:stable}
+.pages{position:relative;padding:20px 0}
+.pagewrap{position:relative;margin:0 auto 18px;background:#fff;border-radius:2px;
+  box-shadow:0 1px 4px rgba(0,0,0,.5),0 0 0 1px rgba(0,0,0,.35)}
+.pagewrap canvas{display:block;border-radius:2px}
+.pagewrap .pageno{position:absolute;top:4px;right:6px;font-family:var(--mono);font-size:10px;
+  color:rgba(0,0,0,.35);pointer-events:none;z-index:3}
+.hl{position:absolute;inset:0;pointer-events:none;z-index:2}
+.hl i{position:absolute;border-radius:2px}
+body.nohl .hl{display:none}
+.hl i.del{background:var(--del-fill);box-shadow:inset 0 -1.5px 0 var(--del-line)}
+.hl i.add{background:var(--add-fill);box-shadow:inset 0 -1.5px 0 var(--add-line)}
+.hl i.mov{background:var(--mov-fill);box-shadow:inset 0 -1.5px 0 var(--mov-line)}
+.hl i.pix{background:var(--pix-fill);outline:1px dashed var(--pix-line);outline-offset:-1px}
+.pagewrap.ghost{background:var(--surface);box-shadow:none;border:1px dashed var(--border-strong);
+  display:flex;align-items:center;justify-content:center;cursor:pointer;
+  color:var(--faint);font-family:var(--mono);font-size:11px}
+.pagewrap.ghost:hover{border-color:var(--focus);color:var(--muted)}
+.pagewrap.ghost .pageno{display:none}
+.pulse{position:absolute;border:2px solid var(--focus);border-radius:4px;pointer-events:none;z-index:4;opacity:0}
+@media (prefers-reduced-motion: no-preference){
+  .pulse{animation:pulse 1.5s ease-out forwards}
+  @keyframes pulse{0%{opacity:1;transform:scale(1.25)}60%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
+}
+@media (prefers-reduced-motion: reduce){ .pulse{opacity:1;transition:opacity .2s;} }
+
+/* ---------- gutter (the fold) ---------- */
+#gutter{flex:0 0 16px;background:var(--surface);border-left:1px solid var(--border);
+  border-right:1px solid var(--border);position:relative;cursor:default}
+#gutter .tick{position:absolute;left:2px;right:2px;height:3px;border-radius:1.5px;cursor:pointer;opacity:.85}
+#gutter .tick:hover{opacity:1;height:5px;margin-top:-1px}
+#gutter .tick.del{background:var(--del)}
+#gutter .tick.add{background:var(--add)}
+#gutter .tick.rep{background:linear-gradient(90deg,var(--del) 50%,var(--add) 50%)}
+#gutter .tick.mov{background:var(--mov)}
+#gutter .tick.active{outline:1.5px solid var(--focus);outline-offset:1px;opacity:1}
+
+/* ---------- export menu ---------- */
+#exportwrap{position:relative}
+#exportmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:40;background:var(--surface);
+  border:1px solid var(--border-strong);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.5);
+  display:flex;flex-direction:column;min-width:210px;padding:4px}
+#exportmenu button{background:none;border:none;border-radius:6px;text-align:left;padding:7px 10px}
+#exportmenu button:hover{background:var(--raise)}
+#exportmenu .cap{font-size:10.5px;color:var(--faint);padding:2px 10px 6px}
+
+/* ---------- change list ---------- */
+#changes{flex:0 0 280px;border-left:1px solid var(--border);background:var(--surface);
+  display:flex;flex-direction:column;min-height:0}
+#changes.hidden{display:none}
+#changes h2{margin:0;padding:8px 12px;font-size:11px;font-weight:600;letter-spacing:.12em;
+  color:var(--muted);border-bottom:1px solid var(--border);font-family:var(--mono);text-transform:uppercase}
+#chglist{flex:1;overflow:auto;padding:6px}
+.chg{display:block;width:100%;text-align:left;background:none;border:1px solid transparent;
+  border-radius:6px;padding:7px 9px;margin-bottom:2px;cursor:pointer}
+.chg:hover{background:var(--raise)}
+.chg.active{border-color:var(--focus);background:var(--raise)}
+.chg .row{display:flex;align-items:center;gap:6px;margin-bottom:3px}
+.chg .badge{font-family:var(--mono);font-size:10px;font-weight:700;padding:1px 5px;border-radius:3px;color:#0f1216}
+.chg .badge.del{background:var(--del)}
+.chg .badge.add{background:var(--add)}
+.chg .badge.rep{background:linear-gradient(90deg,var(--del) 50%,var(--add) 50%)}
+.chg .badge.mov{background:var(--mov)}
+.chg .loc{font-family:var(--mono);font-size:10.5px;color:var(--faint)}
+.chg .txt{font-size:11.5px;color:var(--muted);line-height:1.35;word-break:break-word}
+.chg .txt .d{color:var(--del);text-decoration:line-through;text-decoration-thickness:1px}
+.chg .txt .a{color:var(--add)}
+#chgempty{color:var(--faint);padding:16px;text-align:center;font-size:12px}
+
+/* ---------- comments ---------- */
+.cmlayer{position:absolute;inset:0;pointer-events:none;z-index:5}
+.cmlayer .cm-area{position:absolute;border:1px dashed rgba(232,195,74,.85);border-radius:2px}
+.cmlayer .cm{position:absolute;pointer-events:auto;width:15px;height:15px;border-radius:8px 8px 8px 2px;
+  background:#e8c34a;border:1px solid rgba(0,0,0,.45);cursor:pointer;
+  box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.cmlayer .cm:hover{transform:scale(1.2)}
+body.nocmt .cmlayer{display:none}
+#cpop{position:fixed;z-index:60;width:min(320px,80vw);background:var(--surface);
+  border:1px solid var(--border-strong);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.55);
+  padding:10px 12px;font-size:12px}
+#cpop .who{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+#cpop .who b{font-size:12px}
+#cpop .who .sub{font-family:var(--mono);font-size:10px;color:#e8c34a;border:1px solid rgba(232,195,74,.5);
+  border-radius:3px;padding:0 4px}
+#cpop .who .dt{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--faint)}
+#cpop .body{color:var(--text);line-height:1.45;white-space:pre-wrap;word-break:break-word}
+#cpop .reply{margin-top:8px;padding:6px 8px;border-left:2px solid var(--border-strong);background:var(--well);border-radius:0 6px 6px 0}
+#cpop .x{position:absolute;top:4px;right:6px;background:none;border:none;color:var(--faint);padding:2px 6px}
+#cpop .x:hover{color:var(--text)}
+
+/* ---------- align mode ---------- */
+#aligntoggle.arm{border-color:#e8c34a;color:#e8c34a;box-shadow:inset 0 0 0 1px #e8c34a}
+#offsetchip{font-family:var(--mono);font-size:11px;color:#e8c34a;border-color:rgba(232,195,74,.5)}
+
+/* ---------- status bar ---------- */
+#statusbar{flex:0 0 auto;display:flex;align-items:center;gap:14px;padding:5px 12px;
+  border-top:1px solid var(--border);background:var(--surface);
+  font-family:var(--mono);font-size:11px;color:var(--muted);min-height:26px}
+#statusbar .k-del{color:var(--del)} #statusbar .k-add{color:var(--add)}
+#statusbar .k-mov{color:var(--mov)} #statusbar .k-pix{color:var(--pix)}
+.chg .txt .m{color:var(--mov)}
+#stats{flex:1;text-align:center}
+#keyhint{color:var(--faint)}
+#notice{color:var(--del)}
+
+/* ---------- busy overlay ---------- */
+#busy{position:fixed;inset:0;background:rgba(14,16,20,.72);display:none;
+  align-items:center;justify-content:center;z-index:50}
+#busy.show{display:flex}
+#busy .card{background:var(--surface);border:1px solid var(--border-strong);border-radius:10px;
+  padding:20px 28px;font-family:var(--mono);font-size:12.5px;min-width:280px;text-align:center}
+#busy .bar{height:3px;background:var(--border);border-radius:2px;margin-top:14px;overflow:hidden}
+#busy .bar i{display:block;height:100%;width:0;background:var(--focus);transition:width .15s}
+
+@media (max-width:900px){
+  #changes{position:absolute;right:0;top:0;bottom:0;z-index:20;box-shadow:-8px 0 24px rgba(0,0,0,.5)}
+  #zones{flex-direction:column} #zonespine{display:none}
+}
+</style>
+</head>
+<body>
+
+<header id="topbar">
+  <span id="wordmark"><b>BIFOLIUM</b></span>
+  <button class="chip" data-side="a" id="chipA" title="Replace the left PDF"><span class="tag">A</span><span class="nm">original.pdf</span></button>
+  <button id="swap" title="Swap sides" disabled>⇄</button>
+  <button class="chip" data-side="b" id="chipB" title="Replace the right PDF"><span class="tag">B</span><span class="nm">revised.pdf</span></button>
+  <div class="sep"></div>
+  <button id="prevchg" class="navbtn" title="Previous change (p)" disabled>◀</button>
+  <span id="chgpos">– / –</span>
+  <button id="nextchg" class="navbtn" title="Next change (n)" disabled>▶</button>
+  <div id="spacer"></div>
+  <button id="hltoggle" class="on" title="Show or hide difference highlights" disabled>Highlights</button>
+  <button id="furntoggle" class="on" title="Exclude repeating headers, footers and page numbers from the diff, so page renumbering does not flood the change list" disabled>Ignore headers</button>
+  <button id="focustoggle" title="Collapse unchanged pages so only pages with differences remain (f)" disabled>Focus</button>
+  <button id="pixtoggle" title="Render both documents and overlay pixel-level differences (catches image and layout changes; noisy if the fonts differ)" disabled>Visual</button>
+  <button id="cmttoggle" class="on" title="Show or hide PDF comments and annotations" disabled>Comments</button>
+  <button id="synctoggle" class="on" title="Scroll both documents together (s)" disabled>Sync scroll</button>
+  <button id="aligntoggle" title="Re-align the sync point manually (a): scroll each side to the same content, then press Set" disabled>Align</button>
+  <button id="offsetchip" hidden title="Manual alignment active. Click to return to automatic alignment.">⚓ +0.00 pg</button>
+  <div class="sep"></div>
+  <button id="zoomout" class="navbtn" title="Zoom out" disabled>−</button>
+  <span id="zoomlvl">100%</span>
+  <button id="zoomin" class="navbtn" title="Zoom in" disabled>+</button>
+  <button id="zoomfit" title="Fit page width" disabled>Fit</button>
+  <div class="sep"></div>
+  <div id="exportwrap">
+    <button id="exportbtn" title="Export the comparison" disabled>Export ▾</button>
+    <div id="exportmenu" hidden>
+      <button id="exphtml">HTML report (with page images)</button>
+      <button id="expjson">Change list · JSON</button>
+      <button id="expcsv">Change list · CSV</button>
+      <div class="cap">Generated locally, nothing is uploaded.</div>
+    </div>
+  </div>
+  <button id="paneltoggle" title="Show or hide the change list" disabled>Changes ▤</button>
+</header>
+
+<main id="stage" style="flex:1;display:flex;min-height:0;position:relative">
+
+  <section id="dropstage">
+    <div style="text-align:center">
+      <h1>bifolium</h1>
+      <p class="sub">A bifolium is a sheet folded into two conjoined leaves. Drop two versions of
+      a document, read them in lockstep, and see what changed. Both files stay on this
+      machine; parsing, comparison and rendering run in your browser.</p>
+    </div>
+    <div id="zones">
+      <div class="zone" data-side="a" tabindex="0" role="button">
+        <div class="big">Original PDF</div>
+        <div class="hint">Drop it here or click to choose</div>
+        <div class="file"></div><div class="prog"></div><div class="err"></div>
+      </div>
+      <div id="zonespine"></div>
+      <div class="zone" data-side="b" tabindex="0" role="button">
+        <div class="big">Revised PDF</div>
+        <div class="hint">Drop it here or click to choose</div>
+        <div class="file"></div><div class="prog"></div><div class="err"></div>
+      </div>
+    </div>
+    <div class="foot">text diff · moved-text detection · visual diff · comments · exports · all local</div>
+  </section>
+
+  <section id="workbench" hidden>
+    <div class="pane">
+      <div class="pane-head"><span>A</span><span class="nm" id="headA"></span><span id="cmA"></span><span class="pg" id="pgA">p – / –</span></div>
+      <div class="scroller" id="scrollA"><div class="pages" id="pagesA"></div></div>
+    </div>
+    <div id="gutter" title="Every change in the document. Click a tick to jump."></div>
+    <div class="pane">
+      <div class="pane-head"><span>B</span><span class="nm" id="headB"></span><span id="cmB"></span><span class="pg" id="pgB">p – / –</span></div>
+      <div class="scroller" id="scrollB"><div class="pages" id="pagesB"></div></div>
+    </div>
+    <aside id="changes" class="hidden">
+      <h2>Changes</h2>
+      <div id="chglist"></div>
+    </aside>
+  </section>
+
+</main>
+
+<footer id="statusbar">
+  <span id="statL"></span>
+  <span id="stats"></span>
+  <span id="notice"></span>
+  <span id="keyhint">n/p changes · s sync · a align · f focus</span>
+  <span id="statR"></span>
+</footer>
+
+<div id="busy"><div class="card"><div id="busytext">Working…</div><div class="bar"><i id="busybar"></i></div></div></div>
+<div id="cpop" hidden></div>
+
+<input type="file" id="fileA" accept="application/pdf,.pdf" hidden>
+<input type="file" id="fileB" accept="application/pdf,.pdf" hidden>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsdiff/5.1.0/diff.min.js"></script>
+<script>
+'use strict';
+
+/* ================================================================
+   PURE HELPERS (no DOM). Kept dependency-free so they are testable.
+   ================================================================ */
+/*__PURE__*/
+
+/**
+ * Comparison key for a word. Neutralizes artifacts of re-typesetting the same
+ * text with a different font/template: NFKC (ligatures like ﬃ), curly vs
+ * straight quotes, soft hyphens, and hyphen characters (so differently
+ * hyphenated words compare equal). Falls back to the raw token if stripping
+ * empties it (e.g. a bare "-" bullet).
+ */
+function normKey(s){
+  const k = s.normalize('NFKC')
+    .replace(/[\u2018\u2019\u201A\u201B\u2032]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"')
+    .replace(/[\u00AD\u2010\u2011-]/g, '');
+  return k || s;
+}
+
+/** True if nx starts a new visual line (or page) relative to w. */
+function startsNewLine(w, nx){
+  return nx.pg !== w.pg || Math.abs(nx.y - w.y) > 0.6 * Math.max(nx.h, w.h);
+}
+
+/**
+ * Join words hyphenated across line breaks ("in-" + newline + "formation")
+ * into one logical token so they diff as a single word. A joined token keeps
+ * every fragment's geometry in `boxes` (fragments can sit on different pages);
+ * its top-level pg/x/y/w/h stay those of the first fragment for anchoring.
+ */
+function joinHyphenatedWords(words){
+  const HY = /[-\u00AD\u2010\u2011]$/;
+  const out = [];
+  let i = 0;
+  while (i < words.length){
+    const w = words[i];
+    if (w.t.length > 1 && HY.test(w.t) && i + 1 < words.length && startsNewLine(w, words[i + 1])){
+      const boxes = [{ pg: w.pg, x: w.x, y: w.y, w: w.w, h: w.h }];
+      let t = w.t;
+      let j = i + 1;
+      while (j < words.length && HY.test(t) && t.length > 1 && startsNewLine(words[j - 1], words[j])){
+        t = t.replace(HY, '') + words[j].t;
+        boxes.push({ pg: words[j].pg, x: words[j].x, y: words[j].y, w: words[j].w, h: words[j].h });
+        j++;
+      }
+      out.push({ t, key: normKey(t), pg: w.pg, x: w.x, y: w.y, w: w.w, h: w.h, boxes });
+      i = j;
+    } else {
+      out.push(w);
+      i++;
+    }
+  }
+  return out;
+}
+
+/** Merge pdf.js text items into horizontal runs with per-char x positions. */
+function itemsToRuns(items){
+  const runs = [];
+  let cur = null;
+  for (const it of items){
+    if (!it.str) continue;
+    const tr = it.transform;
+    const x = tr[4], y = tr[5];
+    const h = Math.hypot(tr[2], tr[3]) || Math.abs(it.height) || 10; // ~font size
+    const w = it.width || 0;
+    if (it.str.trim() === ''){ cur = null; continue; } // whitespace item = boundary
+    const endX = cur ? cur.x + cur.w : 0;
+    const gap = x - endX;
+    const sameLine = cur && Math.abs(y - cur.y) <= Math.max(1.2, 0.25 * Math.max(h, cur.h));
+    const joinable = sameLine && gap > -1.5 && gap < Math.max(0.35, 0.14 * Math.max(h, cur.h));
+    if (joinable){
+      // possible sub-pixel gap between glyph fragments of one word
+      if (gap > 0.02){ /* keep the visual gap inside the box, no extra char */ }
+      appendSeg(cur, it.str, x, w);
+      cur.w = (x + w) - cur.x;
+      cur.h = Math.max(cur.h, h);
+    } else {
+      cur = { x, y, w, h, str:'', charX:[], charW:[] };
+      appendSeg(cur, it.str, x, w);
+      runs.push(cur);
+    }
+  }
+  return runs;
+}
+function appendSeg(run, str, x, w){
+  const n = str.length || 1;
+  const cw = w / n;
+  for (let i = 0; i < str.length; i++){
+    run.charX.push(x + cw * i);
+    run.charW.push(cw);
+  }
+  run.str += str;
+}
+
+/** Split runs into word boxes (PDF user-space units, y grows upward). */
+function runsToWords(runs, pageIndex){
+  const words = [];
+  const re = /\S+/g;
+  for (const run of runs){
+    let m;
+    while ((m = re.exec(run.str)) !== null){
+      const s = m.index, e = m.index + m[0].length - 1;
+      const x1 = run.charX[s];
+      const x2 = run.charX[e] + run.charW[e];
+      const h = run.h;
+      words.push({
+        t: m[0],
+        key: normKey(m[0]),
+        pg: pageIndex,
+        x: x1,
+        y: run.y - 0.25 * h,        // box bottom (descender)
+        w: Math.max(0.5, x2 - x1),
+        h: 1.2 * h                  // box height
+      });
+    }
+  }
+  return words;
+}
+
+/**
+ * Trim common prefix/suffix, diff the middle, return { parts, coarse }.
+ * `coarse` counts words that could not be finely diffed (see anchoredDiff);
+ * with real prose it is virtually always 0.
+ */
+function diffKeyed(keysA, keysB, diffArraysFn){
+  const la = keysA.length, lb = keysB.length;
+  let p = 0;
+  while (p < la && p < lb && keysA[p] === keysB[p]) p++;
+  let s = 0;
+  while (s < la - p && s < lb - p && keysA[la - 1 - s] === keysB[lb - 1 - s]) s++;
+  const midA = keysA.slice(p, la - s);
+  const midB = keysB.slice(p, lb - s);
+  const mid = (midA.length || midB.length)
+    ? anchoredDiff(midA, midB, diffArraysFn, 0)
+    : { parts: [], coarse: 0 };
+  const parts = [];
+  if (p) mergePush(parts, { value: keysA.slice(0, p) });
+  for (const part of mid.parts) mergePush(parts, part);
+  if (s) mergePush(parts, { value: keysA.slice(la - s) });
+  return { parts, coarse: mid.coarse };
+}
+
+var DIFF_SMALL = 6000;   // combined-token threshold for a direct Myers diff
+var DIFF_DEPTH = 24;
+
+/**
+ * Patience-style diff for large token sequences. Myers diff is O((N+M)·D):
+ * fine for small inputs, hopeless for two 50k-word documents with thousands
+ * of edits (either seconds of blocking or a bail that marks everything).
+ * Instead: words unique in BOTH sequences form anchors, the longest strictly
+ * increasing chain of anchors is the skeleton, and only the short segments
+ * between anchors go through Myers, recursively. A segment is marked coarse
+ * (fully changed, counted) only if it is large AND contains no anchors at
+ * all, which real prose essentially never produces.
+ */
+function anchoredDiff(a, b, diffFn, depth){
+  if (a.length === 0 || b.length === 0){
+    const parts = [];
+    if (a.length) parts.push({ value: a, removed: true });
+    if (b.length) parts.push({ value: b, added: true });
+    return { parts, coarse: 0 };
+  }
+  if (a.length + b.length <= DIFF_SMALL){
+    return { parts: diffFn(a, b), coarse: 0 };
+  }
+  const seenA = new Map();
+  for (let i = 0; i < a.length; i++) seenA.set(a[i], seenA.has(a[i]) ? -1 : i);
+  const seenB = new Map();
+  for (let j = 0; j < b.length; j++) seenB.set(b[j], seenB.has(b[j]) ? -1 : j);
+  const cand = [];
+  for (const [k, i] of seenA){
+    if (i < 0) continue;
+    const j = seenB.get(k);
+    if (j !== undefined && j >= 0) cand.push([i, j]);
+  }
+  cand.sort((u, v) => u[0] - v[0]);
+  const chain = lisChain(cand);
+  if (!chain.length || depth >= DIFF_DEPTH){
+    return {
+      parts: [{ value: a, removed: true }, { value: b, added: true }],
+      coarse: a.length + b.length
+    };
+  }
+  const parts = [];
+  let coarse = 0, pa = 0, pb = 0;
+  for (const [i, j] of chain){
+    const seg = anchoredDiff(a.slice(pa, i), b.slice(pb, j), diffFn, depth + 1);
+    for (const part of seg.parts) mergePush(parts, part);
+    coarse += seg.coarse;
+    mergePush(parts, { value: [a[i]] });   // the anchor itself, common
+    pa = i + 1; pb = j + 1;
+  }
+  const tail = anchoredDiff(a.slice(pa), b.slice(pb), diffFn, depth + 1);
+  for (const part of tail.parts) mergePush(parts, part);
+  coarse += tail.coarse;
+  return { parts, coarse };
+}
+
+/** Append a part, merging into the previous part when the flags match. */
+function mergePush(parts, p){
+  if (!p.value || !p.value.length) return;
+  const last = parts[parts.length - 1];
+  if (last && !!last.removed === !!p.removed && !!last.added === !!p.added){
+    for (let k = 0; k < p.value.length; k++) last.value.push(p.value[k]);
+  } else {
+    parts.push({ value: p.value.slice(), removed: p.removed, added: p.added });
+  }
+}
+
+/** Longest chain of [i, j] pairs strictly increasing in j (i pre-sorted, unique). */
+function lisChain(cand){
+  const tails = [], tidx = [], prev = new Array(cand.length);
+  for (let i = 0; i < cand.length; i++){
+    const v = cand[i][1];
+    let lo = 0, hi = tails.length;
+    while (lo < hi){ const m = (lo + hi) >> 1; if (tails[m] < v) lo = m + 1; else hi = m; }
+    tails[lo] = v; tidx[lo] = i;
+    prev[i] = lo > 0 ? tidx[lo - 1] : -1;
+  }
+  const out = [];
+  let k = tails.length ? tidx[tails.length - 1] : -1;
+  while (k >= 0){ out.push(cand[k]); k = prev[k]; }
+  return out.reverse();
+}
+
+/**
+ * Walk diff parts against the word arrays.
+ * Returns marked word indices per side and grouped change entries.
+ * Common runs of <= joinGap words do not split a change group.
+ */
+function walkDiff(parts, aWords, bWords, joinGap){
+  joinGap = joinGap == null ? 2 : joinGap;
+  let ai = 0, bi = 0;
+  const marksA = [], marksB = [];
+  const changes = [];
+  const pairs = [];          // matched word index pairs [ai, bi], sampled
+  const PAIR_STRIDE = 20;
+  let pend = null;
+
+  const open = () => { if (!pend) pend = { a: [], b: [], aNext: ai, bNext: bi }; };
+  const flush = () => {
+    if (!pend) return;
+    const type = pend.a.length && pend.b.length ? 'rep' : (pend.a.length ? 'del' : 'add');
+    const aAnchor = pend.a[0] || aWords[Math.min(pend.aNext, aWords.length - 1)] || null;
+    const bAnchor = pend.b[0] || bWords[Math.min(pend.bNext, bWords.length - 1)] || null;
+    changes.push({ type, a: pend.a, b: pend.b, aAnchor, bAnchor });
+    pend = null;
+  };
+
+  for (const part of parts){
+    const n = part.value.length;
+    if (part.removed){
+      open();
+      for (let k = 0; k < n; k++, ai++){ marksA.push(ai); pend.a.push(aWords[ai]); }
+    } else if (part.added){
+      open();
+      for (let k = 0; k < n; k++, bi++){ marksB.push(bi); pend.b.push(bWords[bi]); }
+    } else {
+      if (!(pend && n <= joinGap)) flush();
+      for (let k = 0; k < n; k++){
+        if (k === 0 || k === n - 1 || k % PAIR_STRIDE === 0) pairs.push([ai + k, bi + k]);
+      }
+      ai += n; bi += n;
+    }
+  }
+  flush();
+  return { marksA, marksB, changes, pairs };
+}
+
+/** Merge marked words of one page+type into per-line highlight rects. */
+function wordsToRects(words){
+  if (!words.length) return [];
+  const sorted = words.slice().sort((u, v) => (v.y - u.y) || (u.x - v.x));
+  const rects = [];
+  let line = null; // {y, h, cur:{x,w,y0,y1}}
+  const pushCur = () => { if (line && line.cur) rects.push({ x: line.cur.x, y: line.cur.y0, w: line.cur.w, h: line.cur.y1 - line.cur.y0 }); };
+  for (const wd of sorted){
+    const sameLine = line && Math.abs(wd.y - line.y) < 0.6 * Math.max(wd.h, line.h);
+    if (!sameLine){
+      pushCur();
+      line = { y: wd.y, h: wd.h, cur: null };
+    }
+    const c = line.cur;
+    if (c && wd.x - (c.x + c.w) <= 0.7 * Math.max(wd.h, line.h) && wd.x + wd.w > c.x){
+      c.w = Math.max(c.w, wd.x + wd.w - c.x);
+      c.y0 = Math.min(c.y0, wd.y);
+      c.y1 = Math.max(c.y1, wd.y + wd.h);
+    } else {
+      pushCur();
+      line.cur = { x: wd.x, w: wd.w, y0: wd.y, y1: wd.y + wd.h };
+      line.y = wd.y; line.h = Math.max(line.h, wd.h);
+    }
+  }
+  pushCur();
+  return rects;
+}
+
+/** Fractional-page position of a word: pageIndex + fraction-from-top (0 = top of doc). */
+function pagePos(word, pageHeights){
+  if (!word) return 0;
+  const H = pageHeights[word.pg] || 1;
+  const fracFromTop = Math.min(1, Math.max(0, 1 - (word.y + word.h) / H));
+  return word.pg + fracFromTop;
+}
+
+/** Normalized 0..1 position of a word inside its document (top of doc = 0). */
+function docPos(word, pageHeights){
+  if (!word) return 0;
+  return pagePos(word, pageHeights) / pageHeights.length;
+}
+
+/**
+ * Build a strictly monotonic piecewise-linear map between the two documents
+ * from matched word pairs, in fractional-page units. Ends are pinned to the
+ * document ends so the map covers the full range.
+ */
+function makeSyncMap(pairs, aWords, bWords, aHeights, bHeights){
+  const pa = [0], pb = [0];
+  const EPS = 1e-4;
+  for (const [i, j] of pairs){
+    const x = pagePos(aWords[i], aHeights);
+    const y = pagePos(bWords[j], bHeights);
+    if (x > pa[pa.length - 1] + EPS && y > pb[pb.length - 1] + EPS){
+      pa.push(x); pb.push(y);
+    }
+  }
+  const endA = aHeights.length, endB = bHeights.length;
+  if (endA > pa[pa.length - 1] + EPS && endB > pb[pb.length - 1] + EPS){
+    pa.push(endA); pb.push(endB);
+  }
+  return pa.length >= 2 ? { pa, pb } : null;
+}
+
+/** Map a fractional-page position through the sync map. aToB=true maps A->B. */
+function mapPos(map, p, aToB){
+  const X = aToB ? map.pa : map.pb;
+  const Y = aToB ? map.pb : map.pa;
+  if (p <= X[0]) return Y[0];
+  const last = X.length - 1;
+  if (p >= X[last]) return Y[last];
+  let lo = 0, hi = last;
+  while (lo < hi - 1){
+    const mid = (lo + hi) >> 1;
+    if (X[mid] <= p) lo = mid; else hi = mid;
+  }
+  const span = X[hi] - X[lo];
+  const t = span > 0 ? (p - X[lo]) / span : 0;
+  return Y[lo] + t * (Y[hi] - Y[lo]);
+}
+
+/**
+ * Detect page furniture: headers, footers and page numbers. A line whose
+ * digit-masked signature repeats at the same vertical band near the top or
+ * bottom of enough pages is furniture; diffing it only reports that the page
+ * numbering shifted. Returns a Set of the word objects considered furniture.
+ */
+function detectFurniture(flatWords, pageHeights){
+  const numPages = pageHeights.length;
+  const out = new Set();
+  if (numPages < 4) return out;
+  // group words into lines per page
+  const lines = new Map(); // pg|yKey -> words[]
+  for (const w of flatWords){
+    const yKey = Math.round(w.y * 2) / 2;
+    const k = w.pg + '|' + yKey;
+    if (!lines.has(k)) lines.set(k, []);
+    lines.get(k).push(w);
+  }
+  // signature -> set of pages, and remember member lines
+  const sigPages = new Map();
+  const sigLines = new Map();
+  for (const ws of lines.values()){
+    if (ws.length > 12) continue;                      // furniture lines are short
+    const w0 = ws[0];
+    const H = pageHeights[w0.pg] || 1;
+    const fracTop = 1 - (w0.y + w0.h) / H;
+    if (fracTop > 0.15 && fracTop < 0.85) continue;    // only top/bottom bands
+    const band = fracTop <= 0.15 ? 'T' + Math.round(fracTop * 40) : 'B' + Math.round(fracTop * 40);
+    const sig = band + '|' + ws.map(w => w.key.replace(/\d+/g, '#')).join('\u0001');
+    if (!sigPages.has(sig)){ sigPages.set(sig, new Set()); sigLines.set(sig, []); }
+    sigPages.get(sig).add(w0.pg);
+    sigLines.get(sig).push(ws);
+  }
+  const need = Math.max(4, Math.ceil(numPages * 0.3));
+  for (const [sig, pages] of sigPages){
+    if (pages.size < need) continue;
+    for (const ws of sigLines.get(sig)) for (const w of ws) out.add(w);
+  }
+  return out;
+}
+
+/**
+ * Pair pure deletions with pure additions of identical content into 'mov'
+ * (moved) changes. A moved block gets one combined entry anchored at its
+ * origin in A and its destination in B; the individual words are flagged
+ * with .mv so highlights can use the moved color. Returns the rewritten
+ * change list and the number of moves.
+ */
+function pairMoves(changes, minWords){
+  minWords = minWords == null ? 5 : minWords;
+  const sigOf = ws => ws.map(w => w.key).join('\u0001');
+  const delBySig = new Map();
+  changes.forEach((c, i) => {
+    if (c.type === 'del' && c.a.length >= minWords){
+      const s = sigOf(c.a);
+      if (!delBySig.has(s)) delBySig.set(s, []);
+      delBySig.get(s).push(i);
+    }
+  });
+  const drop = new Set();
+  let moved = 0;
+  changes.forEach((c, i) => {
+    if (c.type !== 'add' || c.b.length < minWords) return;
+    const q = delBySig.get(sigOf(c.b));
+    if (!q || !q.length) return;
+    const di = q.shift();
+    const d = changes[di];
+    d.type = 'mov';
+    d.b = c.b;                       // destination words (B side)
+    d.bAnchor = c.bAnchor;           // destination anchor
+    for (const w of d.a) w.mv = true;
+    for (const w of d.b) w.mv = true;
+    drop.add(i);
+    moved++;
+  });
+  return { changes: changes.filter((_, i) => !drop.has(i)), moved };
+}
+
+/**
+ * Merge a boolean block grid (cols x rows) into rectangles: horizontal runs
+ * per row, then vertical fusion of runs with identical extents.
+ */
+function blocksToRects(grid, cols, rows, block){
+  const runs = [];
+  for (let r = 0; r < rows; r++){
+    let start = -1;
+    for (let c = 0; c <= cols; c++){
+      const lit = c < cols && grid[r * cols + c];
+      if (lit && start < 0) start = c;
+      if (!lit && start >= 0){
+        runs.push({ x: start * block, y: r * block, w: (c - start) * block, h: block, row: r, c0: start, c1: c });
+        start = -1;
+      }
+    }
+  }
+  const rects = [];
+  const byRow = new Map();
+  for (const run of runs){
+    if (!byRow.has(run.row)) byRow.set(run.row, []);
+    byRow.get(run.row).push(run);
+  }
+  let prev = new Map();     // "c0:c1" -> rect still growing downward
+  for (let r = 0; r < rows; r++){
+    const cur = new Map();
+    for (const run of (byRow.get(r) || [])){
+      const key = run.c0 + ':' + run.c1;
+      const ext = prev.get(key);
+      if (ext){ ext.h += block; cur.set(key, ext); prev.delete(key); }
+      else cur.set(key, { x: run.x, y: run.y, w: run.w, h: run.h });
+    }
+    for (const rc of prev.values()) rects.push(rc);
+    prev = cur;
+  }
+  for (const rc of prev.values()) rects.push(rc);
+  return rects;
+}
+
+/**
+ * Decide which page of A is compared with which page of B for the visual
+ * diff. Preferred source is the content sync map built from matched words,
+ * which survives inserted or deleted pages; fallback is the user's manual
+ * offset, then plain 1:1 order. Both directions are walked so every page on
+ * both sides ends up in at least one pair. Returns { pairs: [[i,j]..], how }.
+ */
+function computePagePairs(na, nb, syncMap, mapPosFn, syncMode, offset){
+  const set = new Map();
+  const put = (i, j) => {
+    if (i < 0 || j < 0 || i >= na || j >= nb) return;
+    set.set(i + '|' + j, [i, j]);
+  };
+  let how;
+  if (syncMap){
+    for (let i = 0; i < na; i++) put(i, Math.min(nb - 1, Math.max(0, Math.floor(mapPosFn(syncMap, i + 0.5, true)))));
+    for (let j = 0; j < nb; j++) put(Math.min(na - 1, Math.max(0, Math.floor(mapPosFn(syncMap, j + 0.5, false)))), j);
+    how = 'matched text';
+  } else if (syncMode === 'offset'){
+    for (let i = 0; i < na; i++) put(i, Math.round(i + offset));
+    for (let j = 0; j < nb; j++) put(Math.round(j - offset), j);
+    how = 'manual alignment';
+  } else {
+    const n = Math.min(na, nb);
+    for (let i = 0; i < n; i++) put(i, i);
+    how = '1:1 page order';
+  }
+  const pairs = [...set.values()].sort((u, v) => (u[0] - v[0]) || (u[1] - v[1]));
+  return { pairs, how };
+}
+
+/*__END_PURE__*/
+
+/* ================================================================
+   APP
+   ================================================================ */
+const $ = id => document.getElementById(id);
+const GAP = 18, PADY = 20, PADX = 26;
+
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const state = {
+  docs: { a: null, b: null },       // {name, pdf, pages:[{proxy,w1,h1,words}]}
+  zoom: 1,                          // multiplier over fit-width
+  sync: true,
+  syncMode: 'plain',                // 'content' | 'offset' | 'plain'
+  syncMap: null,                    // piecewise map from matched words
+  offset: 0,                        // manual offset in fractional pages (B - A)
+  aligning: false,
+  compared: false,
+  changes: [],
+  current: -1,                      // active change index
+  marks: { a: [], b: [] },          // per page: [{x,y,w,h,type}]
+  stats: { del: 0, add: 0, mov: 0 },
+  furniture: true,                  // exclude repeating headers/footers/page numbers
+  focus: false,                     // collapse unchanged pages
+  expanded: new Set(),              // 'a:12' pages manually expanded in focus mode
+  keep: { a: new Set(), b: new Set() },  // pages that stay expanded in focus mode
+  pix: { on: false, marks: null },  // pixel-diff overlay cache
+  pane: {
+    a: mkPane('a'),
+    b: mkPane('b')
+  }
+};
+
+function mkPane(side){
+  return {
+    side,
+    scroller: null, pagesEl: null,
+    wraps: [], tops: [], cssW: [], cssH: [], scales: [],
+    rendered: new Map(),            // pageIdx -> {canvas, task}
+    suppressUntil: 0,
+    totalH: 0
+  };
+}
+
+/* ---------------- file loading ---------------- */
+
+function bindPickers(){
+  for (const side of ['a', 'b']){
+    const input = $(side === 'a' ? 'fileA' : 'fileB');
+    input.addEventListener('change', () => {
+      if (input.files && input.files[0]) loadSide(side, input.files[0]);
+      input.value = '';
+    });
+  }
+  document.querySelectorAll('.zone').forEach(zone => {
+    const side = zone.dataset.side;
+    const open = () => $(side === 'a' ? 'fileA' : 'fileB').click();
+    zone.addEventListener('click', open);
+    zone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); open(); } });
+    zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag'); });
+    zone.addEventListener('dragleave', () => zone.classList.remove('drag'));
+    zone.addEventListener('drop', e => {
+      e.preventDefault(); zone.classList.remove('drag');
+      const f = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (f) loadSide(side, f);
+    });
+  });
+  $('chipA').addEventListener('click', () => $('fileA').click());
+  $('chipB').addEventListener('click', () => $('fileB').click());
+  // whole-window drop while comparing: left half -> A, right half -> B
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => {
+    e.preventDefault();
+    if (!state.compared) return;
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!f) return;
+    loadSide(e.clientX < window.innerWidth / 2 ? 'a' : 'b', f);
+  });
+}
+
+async function loadSide(side, file){
+  const zone = document.querySelector(`.zone[data-side="${side}"]`);
+  const zErr = zone.querySelector('.err'), zFile = zone.querySelector('.file'), zProg = zone.querySelector('.prog');
+  zErr.textContent = ''; zFile.textContent = file.name; zProg.textContent = '';
+  if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf'){
+    zErr.textContent = 'This is not a PDF file.'; return;
+  }
+  const inWorkbench = state.compared;
+  try {
+    if (inWorkbench) busy(`Reading ${file.name}…`, 0);
+    const doc = await parseDoc(file, (done, total) => {
+      const msg = `parsing page ${done} / ${total}`;
+      if (inWorkbench) busy(`Reading ${file.name}`, done / total, msg);
+      else zProg.textContent = msg;
+    });
+    zProg.textContent = `${doc.pages.length} pages · ${doc.wordCount} words`;
+    state.docs[side] = doc;
+    if (state.docs.a && state.docs.b) await runCompare();
+  } catch (err){
+    const msg = err && err.name === 'PasswordException'
+      ? 'This PDF is password-protected. Decrypt it first.'
+      : 'Could not read this PDF: ' + (err && err.message ? err.message : err);
+    if (inWorkbench){ hideBusy(); setNotice(msg); }
+    zErr.textContent = msg;
+  } finally {
+    if (!state.compared) hideBusy();
+  }
+}
+
+async function parseDoc(file, onProgress){
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  const pages = [];
+  let wordCount = 0, commentCount = 0;
+  for (let i = 1; i <= pdf.numPages; i++){
+    const proxy = await pdf.getPage(i);
+    const vp1 = proxy.getViewport({ scale: 1 });
+    const tc = await proxy.getTextContent();
+    const words = runsToWords(itemsToRuns(tc.items), i - 1);
+    wordCount += words.length;
+    let comments = [];
+    try { comments = extractComments(await proxy.getAnnotations()); } catch (_){}
+    commentCount += comments.length;
+    pages.push({ proxy, w1: vp1.width, h1: vp1.height, words, comments });
+    if (onProgress) onProgress(i, pdf.numPages);
+    if (i % 10 === 0) await tick();
+  }
+  return { name: file.name, pdf, pages, wordCount, commentCount };
+}
+
+const SKIP_ANNOT = new Set(['Link', 'Popup', 'Widget']);
+function extractComments(annots){
+  const norm = [];
+  for (const a of annots || []){
+    if (!a || SKIP_ANNOT.has(a.subtype)) continue;
+    const text = (a.contentsObj && a.contentsObj.str) || a.contents || '';
+    if (!text.trim()) continue;
+    norm.push({
+      id: a.id || '',
+      sub: a.subtype || 'Note',
+      author: (a.titleObj && a.titleObj.str) || a.title || '',
+      text: text.trim(),
+      date: fmtPdfDate(a.modificationDate || a.creationDate),
+      rect: a.rect,                 // [x1,y1,x2,y2] in PDF units
+      inReplyTo: a.inReplyTo || null,
+      replies: []
+    });
+  }
+  // thread replies under their parents (same page)
+  const byId = new Map(norm.map(c => [c.id, c]));
+  const top = [];
+  for (const c of norm){
+    const parent = c.inReplyTo && byId.get(c.inReplyTo);
+    if (parent && parent !== c) parent.replies.push(c);
+    else top.push(c);
+  }
+  return top;
+}
+function fmtPdfDate(s){
+  const m = /D:(\d{4})(\d{2})(\d{2})/.exec(s || '');
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : '';
+}
+
+/* ---------------- comparison pipeline ---------------- */
+
+async function runCompare(){
+  const A = state.docs.a, B = state.docs.b;
+  busy('Comparing documents…', 1);
+  await tick();
+
+  let aWords = [], bWords = [];
+  for (const p of A.pages) aWords.push(...p.words);
+  for (const p of B.pages) bWords.push(...p.words);
+  aWords = joinHyphenatedWords(aWords);
+  bWords = joinHyphenatedWords(bWords);
+  for (const w of aWords) w.mv = false;
+  for (const w of bWords) w.mv = false;
+
+  const aH = A.pages.map(p => p.h1), bH = B.pages.map(p => p.h1);
+  let furnCount = 0;
+  if (state.furniture){
+    const furA = detectFurniture(aWords, aH);
+    const furB = detectFurniture(bWords, bH);
+    furnCount = furA.size + furB.size;
+    if (furA.size) aWords = aWords.filter(w => !furA.has(w));
+    if (furB.size) bWords = bWords.filter(w => !furB.has(w));
+  }
+
+  state.marks = { a: A.pages.map(() => []), b: B.pages.map(() => []) };
+  state.changes = [];
+  state.stats = { del: 0, add: 0, mov: 0 };
+  state.syncMap = null;
+  state.pix = { on: false, marks: null };
+  state.expanded = new Set();
+  state.keep = { a: new Set(), b: new Set() };
+  let noticeMsg = '';
+
+  if (aWords.length === 0 || bWords.length === 0){
+    const which = [aWords.length === 0 ? 'A' : null, bWords.length === 0 ? 'B' : null].filter(Boolean).join(' and ');
+    noticeMsg = `No selectable text in ${which}. Showing view-only. Try the Visual button (scanned PDFs need OCR for a text diff).`;
+  } else {
+    const { parts, coarse } = diffKeyed(aWords.map(w => w.key), bWords.map(w => w.key), Diff.diffArrays);
+    const walked = walkDiff(parts, aWords, bWords, 2);
+    const { marksA, marksB, pairs } = walked;
+    if (coarse > 0){
+      noticeMsg = `${coarse.toLocaleString()} words had no matching structure between the files and are marked wholesale.`;
+    }
+    const paired = pairMoves(walked.changes, 5);
+    const changes = paired.changes;
+    state.stats.mov = paired.moved;
+    let movA = 0, movB = 0;
+    for (const c of changes) if (c.type === 'mov'){ movA += c.a.length; movB += c.b.length; }
+    state.stats.del = marksA.length - movA;
+    state.stats.add = marksB.length - movB;
+    state.syncMap = makeSyncMap(pairs, aWords, bWords, aH, bH);
+
+    // per-page highlight rects, split by type (del/add vs mov)
+    const bucket = (words, idxs, base, marksOut) => {
+      const perPage = new Map();   // pg -> { del:[boxes], mov:[boxes] }
+      for (const i of idxs){
+        const w = words[i];
+        const ty = w.mv ? 'mov' : base;
+        for (const b of (w.boxes || [w])){   // joined words highlight every fragment
+          if (!perPage.has(b.pg)) perPage.set(b.pg, {});
+          const slot = perPage.get(b.pg);
+          if (!slot[ty]) slot[ty] = [];
+          slot[ty].push(b);
+        }
+      }
+      for (const [pg, slot] of perPage){
+        const rects = [];
+        for (const ty of Object.keys(slot)){
+          for (const r of wordsToRects(slot[ty])){ r.type = ty; rects.push(r); }
+        }
+        marksOut[pg] = rects;
+      }
+    };
+    bucket(aWords, marksA, 'del', state.marks.a);
+    bucket(bWords, marksB, 'add', state.marks.b);
+
+    for (const c of changes){
+      c.pos = c.aAnchor ? docPos(c.aAnchor, aH) : docPos(c.bAnchor, bH);
+    }
+    state.changes = changes;
+
+    // pages that must stay expanded in focus mode: pages with marks on either
+    // side, their counterpart via the sync map, and every change anchor page
+    state.marks.a.forEach((r, i) => { if (r.length) state.keep.a.add(i); });
+    state.marks.b.forEach((r, i) => { if (r.length) state.keep.b.add(i); });
+    if (state.syncMap){
+      for (const i of Array.from(state.keep.a)) state.keep.b.add(Math.min(bH.length - 1, Math.floor(mapPos(state.syncMap, i + 0.5, true))));
+      for (const j of Array.from(state.keep.b)) state.keep.a.add(Math.min(aH.length - 1, Math.floor(mapPos(state.syncMap, j + 0.5, false))));
+    }
+    for (const c of changes){
+      if (c.aAnchor) state.keep.a.add(c.aAnchor.pg);
+      if (c.bAnchor) state.keep.b.add(c.bAnchor.pg);
+    }
+    if (furnCount && changes.length === 0){
+      noticeMsg = 'Only headers, footers or page numbers differ. Toggle "Ignore headers" to see them.';
+    }
+  }
+
+  state.compared = true;
+  state.current = -1;
+  state.syncMode = state.syncMap ? 'content' : 'plain';
+  state.offset = 0;
+  if (state.aligning) endAlignMode(false);
+  $('offsetchip').hidden = true;
+  $('pixtoggle').classList.remove('on');
+  $('cmA').textContent = A.commentCount ? `🗨 ${A.commentCount}` : '';
+  $('cmB').textContent = B.commentCount ? `🗨 ${B.commentCount}` : '';
+  $('dropstage').hidden = true;
+  $('workbench').hidden = false;
+  document.querySelectorAll('#topbar button').forEach(b => b.disabled = false);
+  $('prevchg').disabled = $('nextchg').disabled = state.changes.length === 0;
+
+  $('chipA').querySelector('.nm').textContent = A.name;
+  $('chipB').querySelector('.nm').textContent = B.name;
+  $('headA').textContent = A.name;
+  $('headB').textContent = B.name;
+
+  buildChangeList();
+  layoutPane('a'); layoutPane('b');
+  state.pane.a.scroller.scrollTop = 0;
+  state.pane.b.scroller.scrollTop = 0;
+  ensureVisible('a'); ensureVisible('b');
+  buildGutter();
+  updatePageIndicators();
+  setStats();
+  setNotice(noticeMsg);
+  hideBusy();
+  if (state.changes.length) gotoChange(0, { scroll: false });
+}
+
+/* ---------------- layout & virtualized rendering ---------------- */
+
+function layoutPane(side){
+  const P = state.pane[side];
+  const doc = state.docs[side];
+  const paneW = P.scroller.clientWidth;
+  // keep current anchor to restore after re-layout
+  const anchor = currentAnchor(side);
+
+  P.pagesEl.textContent = '';
+  releaseAll(side);
+  P.wraps = []; P.tops = []; P.cssW = []; P.cssH = []; P.scales = [];
+
+  let top = PADY;
+  const GHOST_H = 34;
+  doc.pages.forEach((pg, i) => {
+    const fit = Math.max(0.05, (paneW - 2 * PADX) / pg.w1);
+    const s = fit * state.zoom;
+    const cw = pg.w1 * s;
+    const ghost = state.focus && !state.keep[side].has(i) && !state.expanded.has(side + ':' + i);
+    const ch = ghost ? GHOST_H : pg.h1 * s;
+    P.scales.push(s); P.cssW.push(cw); P.cssH.push(ch); P.tops.push(top);
+    top += ch + GAP;
+
+    const wrap = document.createElement('div');
+    wrap.className = ghost ? 'pagewrap ghost' : 'pagewrap';
+    wrap.style.width = cw + 'px';
+    wrap.style.height = ch + 'px';
+    if (ghost){
+      wrap.textContent = `p ${i + 1} · unchanged`;
+      wrap.title = 'Click to expand this page';
+      wrap.addEventListener('click', () => expandPage(side, i));
+    } else {
+      const no = document.createElement('span');
+      no.className = 'pageno'; no.textContent = String(i + 1);
+      wrap.appendChild(no);
+    }
+    P.pagesEl.appendChild(wrap);
+    P.wraps.push(wrap);
+  });
+  P.totalH = top + PADY - GAP;
+
+  if (anchor) restoreAnchor(side, anchor);
+}
+
+function currentAnchor(side){
+  const P = state.pane[side];
+  if (!P.tops.length) return null;
+  const st = P.scroller.scrollTop;
+  const i = pageAt(side, st);
+  const frac = (st - P.tops[i]) / Math.max(1, P.cssH[i]);
+  return { i, frac };
+}
+function restoreAnchor(side, a){
+  const P = state.pane[side];
+  const i = Math.min(a.i, P.tops.length - 1);
+  suppress(side);
+  P.scroller.scrollTop = P.tops[i] + a.frac * P.cssH[i];
+}
+
+function pageAt(side, scrollTop){
+  const tops = state.pane[side].tops;
+  let lo = 0, hi = tops.length - 1;
+  while (lo < hi){
+    const mid = (lo + hi + 1) >> 1;
+    if (tops[mid] <= scrollTop) lo = mid; else hi = mid - 1;
+  }
+  return lo;
+}
+
+function ensureVisible(side){
+  const P = state.pane[side];
+  if (!P.wraps.length) return;
+  const st = P.scroller.scrollTop, ch = P.scroller.clientHeight;
+  const first = Math.max(0, pageAt(side, st) - 2);
+  let last = pageAt(side, st + ch);
+  last = Math.min(P.wraps.length - 1, last + 2);
+  for (const [i] of P.rendered){
+    if (i < first || i > last) releasePage(side, i);
+  }
+  for (let i = first; i <= last; i++){
+    if (!P.rendered.has(i)) renderPage(side, i);
+  }
+}
+
+function renderPage(side, i){
+  const P = state.pane[side];
+  if (P.wraps[i].classList.contains('ghost')){ P.rendered.set(i, { ghost: true }); return; }
+  const pg = state.docs[side].pages[i];
+  const s = P.scales[i];
+  const cssW = P.cssW[i], cssH = P.cssH[i];
+  const dprEff = Math.min(window.devicePixelRatio || 1, Math.max(1, 2800 / cssW));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.floor(cssW * dprEff);
+  canvas.height = Math.floor(cssH * dprEff);
+  canvas.style.width = cssW + 'px';
+  canvas.style.height = cssH + 'px';
+  P.wraps[i].prepend(canvas);
+
+  const vp = pg.proxy.getViewport({ scale: s * dprEff });
+  const task = pg.proxy.render({ canvasContext: canvas.getContext('2d'), viewport: vp });
+  const entry = { canvas, task, hl: buildOverlay(side, i), cm: buildComments(side, i) };
+  P.rendered.set(i, entry);
+  task.promise.catch(() => {}); // cancelled renders are fine
+}
+
+const MARKUP_AREA = new Set(['Highlight', 'Underline', 'StrikeOut', 'Squiggly', 'Square', 'Circle', 'Ink', 'Polygon', 'PolyLine', 'Line', 'Caret']);
+function buildComments(side, i){
+  const P = state.pane[side];
+  const pg = state.docs[side].pages[i];
+  const comments = pg.comments || [];
+  if (!comments.length) return null;
+  const layer = document.createElement('div');
+  layer.className = 'cmlayer';
+  const vp = pg.proxy.getViewport({ scale: P.scales[i] });
+  for (const c of comments){
+    const v = vp.convertToViewportRectangle(c.rect);
+    const left = Math.min(v[0], v[2]), top = Math.min(v[1], v[3]);
+    const w = Math.abs(v[2] - v[0]), h = Math.abs(v[3] - v[1]);
+    if (MARKUP_AREA.has(c.sub) && w > 4 && h > 4){
+      const area = document.createElement('div');
+      area.className = 'cm-area';
+      area.style.left = left + 'px'; area.style.top = top + 'px';
+      area.style.width = w + 'px'; area.style.height = h + 'px';
+      layer.appendChild(area);
+    }
+    const dot = document.createElement('button');
+    dot.className = 'cm';
+    dot.style.left = (left + w - 6) + 'px';
+    dot.style.top = Math.max(0, top - 6) + 'px';
+    dot.title = (c.author ? c.author + ': ' : '') + c.text.slice(0, 120);
+    dot.addEventListener('click', e => { e.stopPropagation(); openComment(c, e.currentTarget); });
+    layer.appendChild(dot);
+  }
+  P.wraps[i].appendChild(layer);
+  return layer;
+}
+
+function buildOverlay(side, i){
+  const P = state.pane[side];
+  const pg = state.docs[side].pages[i];
+  const pix = state.pix.on && state.pix.marks ? (state.pix.marks[side][i] || []) : [];
+  const rects = (state.marks[side][i] || []).concat(pix);
+  if (!rects.length) return null;
+  const layer = document.createElement('div');
+  layer.className = 'hl';
+  const vp = pg.proxy.getViewport({ scale: P.scales[i] });
+  for (const r of rects){
+    const v = vp.convertToViewportRectangle([r.x, r.y, r.x + r.w, r.y + r.h]);
+    const el = document.createElement('i');
+    el.className = r.type;
+    el.style.left = Math.min(v[0], v[2]) + 'px';
+    el.style.top = Math.min(v[1], v[3]) + 'px';
+    el.style.width = Math.abs(v[2] - v[0]) + 'px';
+    el.style.height = Math.max(3, Math.abs(v[3] - v[1])) + 'px';
+    layer.appendChild(el);
+  }
+  P.wraps[i].appendChild(layer);
+  return layer;
+}
+
+function releasePage(side, i){
+  const P = state.pane[side];
+  const e = P.rendered.get(i);
+  if (!e) return;
+  if (e.task){ try { e.task.cancel(); } catch (_){} }
+  if (e.canvas){ e.canvas.width = 0; e.canvas.remove(); }
+  if (e.hl) e.hl.remove();
+  if (e.cm) e.cm.remove();
+  P.rendered.delete(i);
+}
+function releaseAll(side){
+  const P = state.pane[side];
+  for (const [i] of Array.from(P.rendered)) releasePage(side, i);
+}
+
+/* ---------------- scrolling & sync ---------------- */
+
+function suppress(side){ state.pane[side].suppressUntil = performance.now() + 160; }
+
+function bindScrolling(){
+  for (const side of ['a', 'b']){
+    const P = state.pane[side];
+    let raf = 0;
+    P.scroller.addEventListener('scroll', () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        closeComment();
+        ensureVisible(side);
+        updatePageIndicators();
+        const now = performance.now();
+        if (now < P.suppressUntil){ P.suppressUntil = now + 60; return; } // programmatic
+        if (state.sync) syncFrom(side);
+      });
+    });
+  }
+}
+
+function paneFracPos(side){
+  const P = state.pane[side];
+  const st = P.scroller.scrollTop;
+  const i = pageAt(side, st);
+  return i + (st - P.tops[i]) / Math.max(1, P.cssH[i]);
+}
+function scrollToFracPos(side, p){
+  const P = state.pane[side];
+  const n = P.tops.length;
+  if (!n) return;
+  p = Math.min(n - 1e-4, Math.max(0, p));
+  const j = Math.floor(p);
+  suppress(side);
+  P.scroller.scrollTop = P.tops[j] + (p - j) * P.cssH[j];
+}
+
+function syncFrom(side){
+  const other = side === 'a' ? 'b' : 'a';
+  if (!state.pane[side].tops.length || !state.pane[other].tops.length) return;
+  const p = paneFracPos(side);
+  let q;
+  if (state.syncMode === 'content' && state.syncMap){
+    q = mapPos(state.syncMap, p, side === 'a');
+  } else if (state.syncMode === 'offset'){
+    q = p + (side === 'a' ? state.offset : -state.offset);
+  } else {
+    q = p;
+  }
+  scrollToFracPos(other, q);
+  ensureVisible(other);
+}
+
+function updatePageIndicators(){
+  for (const side of ['a', 'b']){
+    const P = state.pane[side];
+    const doc = state.docs[side];
+    if (!doc || !P.tops.length) continue;
+    const i = pageAt(side, P.scroller.scrollTop + P.scroller.clientHeight * 0.3);
+    $(side === 'a' ? 'pgA' : 'pgB').textContent = `p ${i + 1} / ${doc.pages.length}`;
+    $(side === 'a' ? 'statL' : 'statR').textContent = `${side.toUpperCase()} p ${i + 1}/${doc.pages.length}`;
+  }
+}
+
+/* ---------------- changes: list, gutter, navigation ---------------- */
+
+function previewHTML(c){
+  const join = arr => arr.map(w => w.t).join(' ');
+  const cut = arr => {
+    const s = join(arr);
+    return esc(s.length > 90 ? s.slice(0, 90) + '…' : s);
+  };
+  if (c.type === 'del') return `<span class="d">${cut(c.a)}</span>`;
+  if (c.type === 'add') return `<span class="a">${cut(c.b)}</span>`;
+  if (c.type === 'mov') return `<span class="m">${cut(c.a)}</span>`;
+  // replacement: character-level refinement when the texts are short enough
+  const sa = join(c.a), sb = join(c.b);
+  if (sa.length + sb.length <= 240 && typeof Diff !== 'undefined' && Diff.diffChars){
+    let html = '';
+    for (const part of Diff.diffChars(sa, sb)){
+      const t = esc(part.value);
+      html += part.removed ? `<span class="d">${t}</span>`
+            : part.added   ? `<span class="a">${t}</span>` : t;
+    }
+    return html;
+  }
+  return `<span class="d">${cut(c.a)}</span> → <span class="a">${cut(c.b)}</span>`;
+}
+function esc(s){ return s.replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch])); }
+
+function buildChangeList(){
+  const list = $('chglist');
+  list.textContent = '';
+  if (!state.changes.length){
+    const d = document.createElement('div');
+    d.id = 'chgempty';
+    d.textContent = state.docs.a.wordCount && state.docs.b.wordCount
+      ? 'No text differences found.' : 'Diff unavailable for these files.';
+    list.appendChild(d);
+    return;
+  }
+  state.changes.forEach((c, idx) => {
+    const b = document.createElement('button');
+    b.className = 'chg';
+    b.dataset.idx = idx;
+    const pa = c.aAnchor ? c.aAnchor.pg + 1 : '–';
+    const pb = c.bAnchor ? c.bAnchor.pg + 1 : '–';
+    const label = { del: 'DEL', add: 'ADD', rep: 'CHG', mov: 'MOV' }[c.type];
+    const loc = c.type === 'mov' ? `A p${pa} → B p${pb}` : `A p${pa} · B p${pb}`;
+    b.innerHTML = `<span class="row"><span class="badge ${c.type}">${label}</span>` +
+      `<span class="loc">${loc}</span></span>` +
+      `<span class="txt">${previewHTML(c)}</span>`;
+    b.addEventListener('click', () => gotoChange(idx));
+    list.appendChild(b);
+  });
+}
+
+function buildGutter(){
+  const g = $('gutter');
+  g.textContent = '';
+  state.changes.forEach((c, idx) => {
+    const t = document.createElement('div');
+    t.className = 'tick ' + c.type;
+    t.style.top = `calc(${(c.pos * 100).toFixed(3)}% - 1px)`;
+    t.dataset.idx = idx;
+    t.title = `Change ${idx + 1} of ${state.changes.length}`;
+    t.addEventListener('click', () => gotoChange(idx));
+    g.appendChild(t);
+  });
+}
+
+function gotoChange(idx, opts){
+  opts = opts || {};
+  if (!state.changes.length) return;
+  idx = ((idx % state.changes.length) + state.changes.length) % state.changes.length;
+  state.current = idx;
+  const c = state.changes[idx];
+  $('chgpos').textContent = `${idx + 1} / ${state.changes.length}`;
+
+  document.querySelectorAll('#gutter .tick.active').forEach(el => el.classList.remove('active'));
+  const tick = document.querySelector(`#gutter .tick[data-idx="${idx}"]`);
+  if (tick) tick.classList.add('active');
+  document.querySelectorAll('.chg.active').forEach(el => el.classList.remove('active'));
+  const row = document.querySelector(`.chg[data-idx="${idx}"]`);
+  if (row){ row.classList.add('active'); if (!$('changes').classList.contains('hidden')) row.scrollIntoView({ block: 'nearest' }); }
+
+  if (opts.scroll === false) return;
+  jumpTo('a', c.aAnchor);
+  jumpTo('b', c.bAnchor);
+  pulseAt('a', c.aAnchor);
+  pulseAt('b', c.bAnchor);
+}
+
+function jumpTo(side, word){
+  if (!word) return;
+  let P = state.pane[side];
+  if (state.focus && P.wraps[word.pg] && P.wraps[word.pg].classList.contains('ghost')){
+    expandPage(side, word.pg);
+    P = state.pane[side];
+  }
+  const pg = state.docs[side].pages[word.pg];
+  const vp = pg.proxy.getViewport({ scale: P.scales[word.pg] });
+  const v = vp.convertToViewportRectangle([word.x, word.y, word.x + word.w, word.y + word.h]);
+  const y = Math.min(v[1], v[3]);
+  suppress(side);
+  P.scroller.scrollTop = Math.max(0, P.tops[word.pg] + y - P.scroller.clientHeight * 0.35);
+  ensureVisible(side);
+  updatePageIndicators();
+}
+
+function pulseAt(side, word){
+  if (!word) return;
+  const P = state.pane[side];
+  const wrap = P.wraps[word.pg];
+  if (!wrap) return;
+  const vp = state.docs[side].pages[word.pg].proxy.getViewport({ scale: P.scales[word.pg] });
+  const v = vp.convertToViewportRectangle([word.x, word.y, word.x + word.w, word.y + word.h]);
+  const el = document.createElement('div');
+  el.className = 'pulse';
+  el.style.left = (Math.min(v[0], v[2]) - 4) + 'px';
+  el.style.top = (Math.min(v[1], v[3]) - 4) + 'px';
+  el.style.width = (Math.abs(v[2] - v[0]) + 8) + 'px';
+  el.style.height = (Math.abs(v[3] - v[1]) + 8) + 'px';
+  wrap.appendChild(el);
+  setTimeout(() => el.remove(), 1800);
+}
+
+/* ---------------- comment popover ---------------- */
+
+function openComment(c, anchorEl){
+  const pop = $('cpop');
+  const one = (cc, isReply) => {
+    const who = `<span class="who"><span class="sub">${esc(cc.sub)}</span>` +
+      (cc.author ? `<b>${esc(cc.author)}</b>` : '') +
+      (cc.date ? `<span class="dt">${esc(cc.date)}</span>` : '') + `</span>`;
+    return `<div class="${isReply ? 'reply' : ''}">${who}<div class="body">${esc(cc.text)}</div></div>`;
+  };
+  pop.innerHTML = `<button class="x" title="Close">✕</button>` + one(c, false) +
+    c.replies.map(r => one(r, true)).join('');
+  pop.querySelector('.x').addEventListener('click', closeComment);
+  pop.hidden = false;
+  const r = anchorEl.getBoundingClientRect();
+  const pw = pop.offsetWidth, ph = pop.offsetHeight;
+  let x = r.right + 8, y = r.top - 4;
+  if (x + pw > window.innerWidth - 8) x = Math.max(8, r.left - pw - 8);
+  if (y + ph > window.innerHeight - 8) y = Math.max(8, window.innerHeight - ph - 8);
+  pop.style.left = x + 'px';
+  pop.style.top = y + 'px';
+}
+function closeComment(){ $('cpop').hidden = true; }
+
+/* ---------------- manual alignment ---------------- */
+
+function startAlignMode(){
+  state.aligning = true;
+  state.prevSyncOn = state.sync;
+  state.sync = false;
+  $('synctoggle').classList.remove('on');
+  const b = $('aligntoggle');
+  b.textContent = 'Set';
+  b.classList.add('arm');
+  setNotice('Sync paused. Scroll each side to the same content, then press Set (a).');
+}
+function endAlignMode(apply){
+  const b = $('aligntoggle');
+  b.textContent = 'Align';
+  b.classList.remove('arm');
+  state.aligning = false;
+  if (apply){
+    state.offset = paneFracPos('b') - paneFracPos('a');
+    state.syncMode = 'offset';
+    state.sync = true;
+    updateOffsetChip();
+  } else {
+    state.sync = state.prevSyncOn !== false;
+  }
+  $('synctoggle').classList.toggle('on', state.sync);
+  setNotice('');
+}
+function updateOffsetChip(){
+  const chip = $('offsetchip');
+  if (state.syncMode === 'offset'){
+    const o = state.offset;
+    chip.textContent = `⚓ ${o >= 0 ? '+' : ''}${o.toFixed(2)} pg`;
+    chip.hidden = false;
+  } else {
+    chip.hidden = true;
+  }
+}
+function clearManualOffset(){
+  state.offset = 0;
+  state.syncMode = state.syncMap ? 'content' : 'plain';
+  updateOffsetChip();
+  if (state.sync) syncFrom('a');
+}
+
+/* ---------------- toolbar actions ---------------- */
+
+function setZoom(z){
+  state.zoom = Math.min(4, Math.max(0.4, z));
+  $('zoomlvl').textContent = Math.round(state.zoom * 100) + '%';
+  layoutPane('a'); layoutPane('b');
+  ensureVisible('a'); ensureVisible('b');
+  updatePageIndicators();
+}
+
+function setStats(){
+  const s = $('stats');
+  if (!state.docs.a.wordCount || !state.docs.b.wordCount){ s.textContent = ''; return; }
+  const mov = state.stats.mov ? ` · <span class="k-mov">⇄ ${state.stats.mov} moved</span>` : '';
+  const pix = state.pix.on ? ' · <span class="k-pix">visual on</span>' : '';
+  s.innerHTML = `<span class="k-del">− ${state.stats.del}</span> · ` +
+    `<span class="k-add">+ ${state.stats.add}</span> words${mov} · ` +
+    `${state.changes.length} change${state.changes.length === 1 ? '' : 's'}${pix}`;
+}
+function setNotice(msg){ $('notice').textContent = msg || ''; }
+
+async function swapSides(){
+  const t = state.docs.a; state.docs.a = state.docs.b; state.docs.b = t;
+  await runCompare();
+}
+
+function bindToolbar(){
+  $('nextchg').addEventListener('click', () => gotoChange(state.current + 1));
+  $('prevchg').addEventListener('click', () => gotoChange(state.current - 1));
+  $('zoomin').addEventListener('click', () => setZoom(state.zoom * 1.2));
+  $('zoomout').addEventListener('click', () => setZoom(state.zoom / 1.2));
+  $('zoomfit').addEventListener('click', () => setZoom(1));
+  $('swap').addEventListener('click', swapSides);
+  $('synctoggle').addEventListener('click', () => {
+    state.sync = !state.sync;
+    $('synctoggle').classList.toggle('on', state.sync);
+    if (state.sync) syncFrom('a');
+  });
+  $('hltoggle').addEventListener('click', () => {
+    document.body.classList.toggle('nohl');
+    $('hltoggle').classList.toggle('on', !document.body.classList.contains('nohl'));
+  });
+  $('cmttoggle').addEventListener('click', () => {
+    document.body.classList.toggle('nocmt');
+    $('cmttoggle').classList.toggle('on', !document.body.classList.contains('nocmt'));
+    closeComment();
+  });
+  $('aligntoggle').addEventListener('click', () => {
+    if (state.aligning) endAlignMode(true); else startAlignMode();
+  });
+  $('offsetchip').addEventListener('click', clearManualOffset);
+  $('paneltoggle').addEventListener('click', () => $('changes').classList.toggle('hidden'));
+
+  document.addEventListener('click', e => {
+    if (!$('cpop').hidden && !$('cpop').contains(e.target)) closeComment();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape'){ closeComment(); if (state.aligning) endAlignMode(false); $('exportmenu').hidden = true; return; }
+    if (!state.compared) return;
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    if (e.key === 'n'){ e.preventDefault(); gotoChange(state.current + 1); }
+    else if (e.key === 'p'){ e.preventDefault(); gotoChange(state.current - 1); }
+    else if (e.key === 's'){ e.preventDefault(); $('synctoggle').click(); }
+    else if (e.key === 'a'){ e.preventDefault(); $('aligntoggle').click(); }
+    else if (e.key === 'f'){ e.preventDefault(); toggleFocus(); }
+  });
+
+  $('focustoggle').addEventListener('click', toggleFocus);
+  $('pixtoggle').addEventListener('click', togglePixel);
+  $('furntoggle').addEventListener('click', () => {
+    state.furniture = !state.furniture;
+    $('furntoggle').classList.toggle('on', state.furniture);
+    runCompare();
+  });
+  $('exportbtn').addEventListener('click', e => {
+    e.stopPropagation();
+    $('exportmenu').hidden = !$('exportmenu').hidden;
+  });
+  document.addEventListener('click', e => {
+    if (!e.target.closest('#exportwrap')) $('exportmenu').hidden = true;
+  });
+  $('exphtml').addEventListener('click', () => { $('exportmenu').hidden = true; exportReport(); });
+  $('expjson').addEventListener('click', () => { $('exportmenu').hidden = true; exportJSON(); });
+  $('expcsv').addEventListener('click', () => { $('exportmenu').hidden = true; exportCSV(); });
+
+  let resizeT = 0;
+  window.addEventListener('resize', () => {
+    if (!state.compared) return;
+    clearTimeout(resizeT);
+    resizeT = setTimeout(() => {
+      layoutPane('a'); layoutPane('b');
+      ensureVisible('a'); ensureVisible('b');
+    }, 120);
+  });
+}
+
+/* ---------------- focus mode ---------------- */
+
+function expandPage(side, i){
+  state.expanded.add(side + ':' + i);
+  layoutPane(side);
+  ensureVisible(side);
+  updatePageIndicators();
+}
+function rerenderVisible(){
+  for (const side of ['a', 'b']){ releaseAll(side); ensureVisible(side); }
+}
+function toggleFocus(){
+  state.focus = !state.focus;
+  $('focustoggle').classList.toggle('on', state.focus);
+  layoutPane('a'); layoutPane('b');
+  ensureVisible('a'); ensureVisible('b');
+  updatePageIndicators();
+}
+
+/* ---------------- visual (pixel) diff ---------------- */
+
+const PIX_W = 560, PIX_BLOCK = 8, PIX_THR = 17, PIX_CAP = 300;
+
+async function rasterGray(pg, targetW){
+  const scale = targetW / pg.w1;
+  const vp = pg.proxy.getViewport({ scale });
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+  await pg.proxy.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+  const id = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height);
+  const g = new Float32Array(cv.width * cv.height);
+  const d = id.data;
+  for (let p = 0, q = 0; p < d.length; p += 4, q++){
+    g[q] = 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
+  }
+  return { g, w: cv.width, h: cv.height, scale };
+}
+function blockDelta(da, db, x0, y0, B){
+  let sum = 0, cnt = 0;
+  for (let y = y0; y < y0 + B; y++){
+    for (let x = x0; x < x0 + B; x++){
+      const va = (y < da.h && x < da.w) ? da.g[y * da.w + x] : 255;
+      const vb = (y < db.h && x < db.w) ? db.g[y * db.w + x] : 255;
+      sum += Math.abs(va - vb); cnt++;
+    }
+  }
+  return sum / cnt;
+}
+async function computePixelDiff(){
+  const A = state.docs.a, B = state.docs.b;
+  const { pairs, how } = computePagePairs(
+    A.pages.length, B.pages.length, state.syncMap, mapPos, state.syncMode, state.offset);
+  const N = Math.min(pairs.length, PIX_CAP);
+  const marks = { a: A.pages.map(() => []), b: B.pages.map(() => []) };
+  const cache = new Map();   // 'a:12' -> raster, small LRU since reuse is local
+  const getRaster = async (side, idx) => {
+    const k = side + ':' + idx;
+    if (cache.has(k)){ const r = cache.get(k); cache.delete(k); cache.set(k, r); return r; }
+    const r = await rasterGray(state.docs[side].pages[idx], PIX_W);
+    cache.set(k, r);
+    if (cache.size > 8) cache.delete(cache.keys().next().value);
+    return r;
+  };
+  for (let n = 0; n < N; n++){
+    const [i, j] = pairs[n];
+    busy('Visual compare', n / N, `pair ${n + 1} / ${N} (A p${i + 1} ↔ B p${j + 1})`);
+    if (n % 2 === 0) await tick();
+    try {
+      const da = await getRaster('a', i);
+      const db = await getRaster('b', j);
+      const cols = Math.ceil(PIX_W / PIX_BLOCK);
+      const rows = Math.ceil(Math.max(da.h, db.h) / PIX_BLOCK);
+      const grid = new Uint8Array(cols * rows);
+      for (let r = 0; r < rows; r++){
+        for (let c = 0; c < cols; c++){
+          if (blockDelta(da, db, c * PIX_BLOCK, r * PIX_BLOCK, PIX_BLOCK) > PIX_THR) grid[r * cols + c] = 1;
+        }
+      }
+      for (const rc of blocksToRects(grid, cols, rows, PIX_BLOCK)){
+        pushPixRect(marks.a[i], A.pages[i], rc, da.scale);
+        pushPixRect(marks.b[j], B.pages[j], rc, db.scale);
+      }
+    } catch (_){ /* a page that fails to render is skipped */ }
+  }
+  hideBusy();
+  state.pix.marks = marks;
+  const notes = [`Visual compare: ${N} page pair${N === 1 ? '' : 's'}, paired via ${how}.`];
+  if (pairs.length > PIX_CAP) notes.push(`Limited to the first ${PIX_CAP} pairs.`);
+  setNotice(notes.join(' '));
+}
+function pushPixRect(list, pg, rc, scale){
+  const x = rc.x / scale, w = rc.w / scale;
+  const hTop = rc.y / scale, h = rc.h / scale;
+  list.push({ x, y: pg.h1 - hTop - h, w, h, type: 'pix' });
+}
+async function togglePixel(){
+  if (state.pix.on){
+    state.pix.on = false;
+    $('pixtoggle').classList.remove('on');
+    rerenderVisible(); setStats();
+    return;
+  }
+  if (!state.pix.marks) await computePixelDiff();
+  if (!state.pix.marks) return;
+  state.pix.on = true;
+  $('pixtoggle').classList.add('on');
+  rerenderVisible(); setStats();
+}
+
+/* ---------------- export ---------------- */
+
+function download(name, mime, data){
+  const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function changeRows(){
+  return state.changes.map((c, i) => ({
+    n: i + 1,
+    type: c.type,
+    aPage: c.aAnchor ? c.aAnchor.pg + 1 : null,
+    bPage: c.bAnchor ? c.bAnchor.pg + 1 : null,
+    removed: c.a.map(w => w.t).join(' '),
+    added: c.b.map(w => w.t).join(' ')
+  }));
+}
+function exportJSON(){
+  const A = state.docs.a, B = state.docs.b;
+  const data = {
+    generated: new Date().toISOString(),
+    tool: 'bifolium',
+    a: { name: A.name, pages: A.pages.length, words: A.wordCount },
+    b: { name: B.name, pages: B.pages.length, words: B.wordCount },
+    stats: { removedWords: state.stats.del, addedWords: state.stats.add, moved: state.stats.mov, changes: state.changes.length },
+    changes: changeRows()
+  };
+  download('bifolium-changes.json', 'application/json', JSON.stringify(data, null, 2));
+}
+function exportCSV(){
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const rows = [['n', 'type', 'a_page', 'b_page', 'removed', 'added'].join(',')];
+  for (const r of changeRows()) rows.push([r.n, r.type, r.aPage, r.bPage, q(r.removed), q(r.added)].join(','));
+  download('bifolium-changes.csv', 'text/csv', rows.join('\r\n'));
+}
+async function pageImageURL(side, i){
+  if (i == null || i < 0) return null;
+  const pg = state.docs[side].pages[i];
+  const s = 620 / pg.w1;
+  const vp = pg.proxy.getViewport({ scale: s });
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+  const ctx = cv.getContext('2d');
+  await pg.proxy.render({ canvasContext: ctx, viewport: vp }).promise;
+  const FILL = { del: 'rgba(242,109,120,.34)', add: 'rgba(85,201,138,.32)', mov: 'rgba(139,148,255,.34)', pix: 'rgba(240,163,94,.36)' };
+  const pix = state.pix.on && state.pix.marks ? (state.pix.marks[side][i] || []) : [];
+  for (const r of (state.marks[side][i] || []).concat(pix)){
+    const v = vp.convertToViewportRectangle([r.x, r.y, r.x + r.w, r.y + r.h]);
+    ctx.fillStyle = FILL[r.type] || FILL.del;
+    ctx.fillRect(Math.min(v[0], v[2]), Math.min(v[1], v[3]), Math.abs(v[2] - v[0]), Math.max(3, Math.abs(v[3] - v[1])));
+  }
+  return cv.toDataURL('image/jpeg', 0.82);
+}
+async function exportReport(){
+  const A = state.docs.a, B = state.docs.b;
+  const CAP = 60;
+  const seen = new Set();
+  const sections = [];
+  for (const c of state.changes){
+    const ap = c.aAnchor ? c.aAnchor.pg : -1;
+    const bp = c.bAnchor ? c.bAnchor.pg : -1;
+    const k = ap + '|' + bp;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    sections.push([ap, bp]);
+    if (sections.length >= CAP) break;
+  }
+  const imgs = [];
+  for (let i = 0; i < sections.length; i++){
+    busy('Rendering report pages', i / Math.max(1, sections.length), `${i + 1} / ${sections.length}`);
+    await tick();
+    const [ap, bp] = sections[i];
+    imgs.push({ ap, bp, a: await pageImageURL('a', ap), b: await pageImageURL('b', bp) });
+  }
+  hideBusy();
+  const e = esc;
+  const badge = { del: 'DEL', add: 'ADD', rep: 'CHG', mov: 'MOV' };
+  const rowsHtml = changeRows().map(r =>
+    `<tr><td>${r.n}</td><td class="t-${e(r.type)}">${badge[r.type] || r.type}</td>` +
+    `<td>${r.aPage ?? '–'}</td><td>${r.bPage ?? '–'}</td>` +
+    `<td>${r.removed ? `<span class="d">${e(r.removed)}</span>` : ''}` +
+    `${r.removed && r.added ? ' → ' : ''}` +
+    `${r.added ? `<span class="a">${e(r.added)}</span>` : ''}</td></tr>`).join('');
+  const secHtml = imgs.map(s =>
+    `<section><h3>A ${s.ap >= 0 ? 'p ' + (s.ap + 1) : '–'} · B ${s.bp >= 0 ? 'p ' + (s.bp + 1) : '–'}</h3>` +
+    `<div class="pair">${s.a ? `<img src="${s.a}" alt="A page ${s.ap + 1}">` : '<div class="none">no page</div>'}` +
+    `${s.b ? `<img src="${s.b}" alt="B page ${s.bp + 1}">` : '<div class="none">no page</div>'}</div></section>`).join('');
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bifolium report · ${e(A.name)} vs ${e(B.name)}</title>
+<style>
+body{font:14px/1.5 system-ui,sans-serif;color:#1c2127;margin:0;background:#f4f5f7}
+main{max-width:1360px;margin:0 auto;padding:28px}
+h1{font-size:20px;margin:0 0 4px} h3{font-size:13px;color:#555;margin:26px 0 8px;font-family:ui-monospace,monospace}
+.meta{color:#666;font-size:12.5px;margin-bottom:18px}
+.legend span{display:inline-block;padding:1px 8px;border-radius:4px;margin-right:8px;font-size:12px}
+.l-del{background:rgba(242,109,120,.28)} .l-add{background:rgba(85,201,138,.26)}
+.l-mov{background:rgba(139,148,255,.28)} .l-pix{background:rgba(240,163,94,.3)}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:12.5px;margin-top:14px}
+th,td{border:1px solid #ddd;padding:5px 8px;text-align:left;vertical-align:top}
+th{background:#eceef1}
+.d{color:#c2323f;text-decoration:line-through} .a{color:#1d7a4c}
+.t-del{color:#c2323f;font-weight:600}.t-add{color:#1d7a4c;font-weight:600}
+.t-rep{color:#8a6d1a;font-weight:600}.t-mov{color:#4653c9;font-weight:600}
+.pair{display:flex;gap:12px;align-items:flex-start}
+.pair img{width:calc(50% - 6px);border:1px solid #ccc;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.none{width:calc(50% - 6px);padding:40px 0;text-align:center;color:#999;border:1px dashed #ccc}
+@media print{.pair img{width:48%}}
+</style></head><body><main>
+<h1>bifolium · comparison report</h1>
+<div class="meta">A: <b>${e(A.name)}</b> (${A.pages.length} pages) · B: <b>${e(B.name)}</b> (${B.pages.length} pages)
+· generated ${new Date().toLocaleString()}<br>
+− ${state.stats.del} removed · + ${state.stats.add} added${state.stats.mov ? ` · ⇄ ${state.stats.mov} moved` : ''}
+· ${state.changes.length} changes${state.furniture ? ' · headers/footers ignored' : ''}</div>
+<div class="legend"><span class="l-del">removed</span><span class="l-add">added</span><span class="l-mov">moved</span><span class="l-pix">visual</span></div>
+<table><thead><tr><th>#</th><th>type</th><th>A p.</th><th>B p.</th><th>text</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+${sections.length >= CAP ? `<p class="meta">Page images limited to the first ${CAP} change locations; the table above is complete.</p>` : ''}
+${secHtml}
+</main></body></html>`;
+  download('bifolium-report.html', 'text/html', html);
+}
+
+/* ---------------- busy overlay ---------------- */
+function busy(text, frac, sub){
+  $('busy').classList.add('show');
+  $('busytext').textContent = sub ? `${text} · ${sub}` : text;
+  $('busybar').style.width = Math.round((frac || 0) * 100) + '%';
+}
+function hideBusy(){ $('busy').classList.remove('show'); }
+function tick(){ return new Promise(r => setTimeout(r, 0)); }
+
+/* ---------------- init ---------------- */
+function init(){
+  state.pane.a.scroller = $('scrollA'); state.pane.a.pagesEl = $('pagesA');
+  state.pane.b.scroller = $('scrollB'); state.pane.b.pagesEl = $('pagesB');
+  bindPickers();
+  bindScrolling();
+  bindToolbar();
+}
+init();
+</script>
+</body>
+</html>
