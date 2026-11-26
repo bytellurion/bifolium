@@ -1,4 +1,4 @@
-Required Notice: Copyright (c) 2026 unkusr0x00 (https://github.com/unkur0x00)
+Required Notice: Copyright (c) 2026 Alexander Neben (https://github.com/bytellurion)
 
 # PolyForm Noncommercial License 1.0.0
 

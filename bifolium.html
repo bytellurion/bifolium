@@ -1,10 +1,10 @@
 <!doctype html>
 <!--
   bifolium · side-by-side PDF diff
-  Copyright (c) 2026 unkusr0x00. All rights reserved.
+  Copyright (c) 2026 Alexander Neben. All rights reserved.
   Licensed under the PolyForm Noncommercial License 1.0.0:
   https://polyformproject.org/licenses/noncommercial/1.0.0
-  Required Notice: Copyright (c) 2026 unkusr0x00 (https://github.com/unkusr0x00)
+  Required Notice: Copyright (c) 2026 Alexander Neben (https://github.com/bytellurion)
 
   Third-party libraries loaded at runtime from cdnjs (not distributed with this file):
   pdf.js (Apache-2.0), jsdiff (BSD-3-Clause).
@@ -14,6 +14,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>bifolium · side-by-side PDF diff</title>
+<meta name="description" content="Compare two versions of a PDF side by side: text changes, moved text, visual differences and comments. Free, and nothing is uploaded: both files stay on your computer.">
 <style>
 :root{
   --bg:#14171c; --well:#181c22; --surface:#1c2127; --raise:#232933;
@@ -76,7 +77,16 @@ button.on{background:var(--raise);border-color:var(--focus);box-shadow:inset 0 0
 .zone .prog{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
 #zonespine{flex:0 0 14px;margin:24px 6px;border-radius:7px;background:
   repeating-linear-gradient(to bottom,var(--border) 0 2px,transparent 2px 14px)}
-#dropstage .foot{color:var(--faint);font-size:11.5px;font-family:var(--mono)}
+#dropstage .foot{color:var(--faint);font-size:11.5px;font-family:var(--mono);text-align:center}
+#dropstage .credit{margin-top:-18px}
+#dropstage .credit a{color:var(--muted);text-decoration:none;border-bottom:1px solid var(--border-strong)}
+#dropstage .credit a:hover,#dropstage .credit a:focus-visible{color:var(--text);border-color:var(--focus)}
+@media (max-width:640px){
+  #zones{flex-direction:column}
+  #zonespine{display:none}
+  .zone{padding:28px 20px}
+  .zone+#zonespine+.zone{margin-top:12px}
+}
 
 /* ---------- workbench ---------- */
 #workbench{flex:1;display:flex;min-height:0}
@@ -250,8 +260,8 @@ body.nocmt .cmlayer{display:none}
     <div style="text-align:center">
       <h1>bifolium</h1>
       <p class="sub">A bifolium is a sheet folded into two conjoined leaves. Drop two versions of
-      a document, read them in lockstep, and see what changed. Both files stay on this
-      machine; parsing, comparison and rendering run in your browser.</p>
+      a document, read them in lockstep, and see what changed. Nothing is uploaded: both
+      files stay on your computer, and parsing, comparison and rendering run in your browser.</p>
     </div>
     <div id="zones">
       <div class="zone" data-side="a" tabindex="0" role="button">
@@ -267,6 +277,7 @@ body.nocmt .cmlayer{display:none}
       </div>
     </div>
     <div class="foot">text diff · moved-text detection · visual diff · comments · exports · all local</div>
+    <div class="foot credit">free, by <a href="https://tellurion.at" rel="noopener">Tellurion</a> · <a href="https://github.com/bytellurion/bifolium" rel="noopener">source</a> · <a href="https://tellurion.at/imprint/" rel="noopener">imprint</a> · <a href="https://ko-fi.com/tellurion" rel="noopener" title="Leave a tip (card, PayPal, Apple Pay)">support</a></div>
   </section>
 
   <section id="workbench" hidden>

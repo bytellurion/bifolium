@@ -89,3 +89,9 @@ The app loads two third-party libraries at runtime from cdnjs: [pdf.js](https://
 - In-document search across both panes
 - Ignore-case and ignore-numbers diff options
 - Web Worker offload for parsing very large files
+
+## Made by
+
+bifolium is a free tool by [Tellurion](https://tellurion.at), a one-person studio in Vienna that also makes the learning apps LoreLeaf and LearnHub Studio. Legal notice: [tellurion.at/imprint](https://tellurion.at/imprint/).
+
+If bifolium saves you time, you can leave a tip on [Ko-fi](https://ko-fi.com/tellurion) (card, PayPal, Apple Pay) or use the Sponsor button on this repository. It is never required.
