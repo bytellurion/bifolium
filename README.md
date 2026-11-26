@@ -74,11 +74,17 @@ Both PDFs are parsed, compared and rendered in your browser. No uploads, no anal
 
 ## License
 
-**PolyForm Noncommercial License 1.0.0**. See [LICENSE.md](LICENSE.md) or https://polyformproject.org/licenses/noncommercial/1.0.0
+**GNU Affero General Public License, version 3** (AGPL-3.0-only). See [LICENSE](LICENSE).
 
-In plain terms: the code stays the author's intellectual property. Anyone may use, modify and share it **for noncommercial purposes** (personal use, education, charities, public research, government). Commercial use requires a separate license from the author. Open an issue or contact me if that is you.
+In plain terms: bifolium is open source. Anyone may use it for anything, also at work, and may change and share it.
+If you pass it on or offer it to others, changed or unchanged, on a website or inside a product, you do so under the
+same license: your version's source stays open and the copyright notice stays in it. Comparisons and reports you
+make with it are yours.
 
-Note for packagers and contributors: this is a *source-available* license, not an OSI-approved open-source license, because it restricts commercial use. That is a deliberate choice.
+If you want to build bifolium into a product without those conditions, a commercial license is available: write to
+hello@tellurion.at.
+
+Versions published before 26 November 2026 were under the PolyForm Noncommercial License 1.0.0.
 
 The app loads two third-party libraries at runtime from cdnjs: [pdf.js](https://mozilla.github.io/pdf.js/) (Apache-2.0) and [jsdiff](https://github.com/kpdecker/jsdiff) (BSD-3-Clause). They are not distributed in this repository; if you vendor them for offline use, include their license files alongside.
 
